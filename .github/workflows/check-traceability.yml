@@ -1,0 +1,73 @@
+name: Check Traceability
+
+on:
+  schedule:
+    - cron: "0 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+
+jobs:
+  traceability:
+    name: Validate UC to FEAT links
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Use Case traceability
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner,
+              repo,
+              state: "all",
+              per_page: 100
+            });
+
+            const actualIssues = issues.filter(issue => !issue.pull_request);
+            const features = actualIssues.filter(issue =>
+              /\bFEAT-\d+\b/i.test(issue.title)
+            );
+            const useCases = actualIssues.filter(issue =>
+              /\bUC-[A-Z0-9-]+\b/i.test(issue.title)
+            );
+
+            const failures = [];
+            for (const uc of useCases) {
+              const body = uc.body || "";
+              const match = body.match(/(?:FEAT(?:\s*ID)?\s*[:#-]?\s*)(FEAT-\d+)/i)
+                || body.match(/\b(FEAT-\d+)\b/i);
+              if (!match) {
+                failures.push(`#${uc.number} ${uc.title}: missing FEAT reference`);
+                continue;
+              }
+
+              const featId = match[1].toUpperCase();
+              const parent = features.find(feat =>
+                new RegExp(`\\b${featId}\\b`, "i").test(feat.title)
+              );
+              if (!parent) {
+                failures.push(`#${uc.number} ${uc.title}: referenced ${featId} issue not found`);
+                continue;
+              }
+
+              const linked = new RegExp(`(?:#${parent.number}\\b|\\b${featId}\\b)`, "i").test(body);
+              if (!linked) {
+                failures.push(`#${uc.number} ${uc.title}: does not link to ${featId} (#${parent.number})`);
+              }
+            }
+
+            const summary = [
+              "## Traceability Check",
+              `- FEAT issues found: ${features.length}`,
+              `- UC issues found: ${useCases.length}`,
+              `- Missing or invalid links: ${failures.length}`,
+              ...(failures.length ? ["", ...failures.map(item => `- ${item}`)] : ["", "All UC issues reference an existing FEAT."])
+            ].join("\n");
+
+            await core.summary.addRaw(summary).write();
+            if (failures.length) {
+              core.setFailed("Traceability check failed. Review the missing UC-to-FEAT links above.");
+            }
