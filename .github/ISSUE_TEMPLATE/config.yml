@@ -5,7 +5,7 @@ contact_links:
     about: Xem trạng thái các yêu cầu trên Kanban board
 
   - name: Xem Traceability Matrix
-    url: https://github.com/dtc245200014-stack/tms-requirements/wiki/Traceability
+    url: https://github.com/dtc245200014-stack/tms-requirements/wiki
     about: Xem ma trận traceability NEED-FEAT-UC-SUPL
 
   - name: Câu hỏi về quy trình RE
